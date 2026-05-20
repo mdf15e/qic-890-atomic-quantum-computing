@@ -1,4 +1,5 @@
 import pymatching
+from typing import Callable
 from qulacs import QuantumCircuit, QuantumGateBase, QuantumState
 from qulacs.gate import DepolarizingNoise, TwoQubitDepolarizingNoise, Measurement, X
 
@@ -8,7 +9,7 @@ class SurfaceCode():
         # 2204.11404 の time-shift trick: data (d^2) + 使い回し ancilla (1)
         self.total_n_qubit = d**2 + 1
         self.noise_model = noise_model
-        # MWPM復号用オブジェクトのキャッシュ
+        # MWPM decoding
         self.matching_x: pymatching.Matching | None = None
         self.matching_z: pymatching.Matching | None = None
 
@@ -59,6 +60,41 @@ class SurfaceCode():
     def _row_col_to_qubit(self, row: int, col: int) -> int:
         return row * self.d + col
 
+    def _local_to_global(self, local_idx: int, qubit_offset: int) -> int:
+        return qubit_offset + local_idx
+
+    def _build_rotation_permutation(self, direction: str) -> dict[int, int]:
+        """Build local-index permutation for 90-degree lattice rotation."""
+        if direction not in ("clockwise", "counterclockwise"):
+            raise ValueError("direction must be 'clockwise' or 'counterclockwise'.")
+
+        perm: dict[int, int] = {}
+        for r in range(self.d):
+            for c in range(self.d):
+                local = self._row_col_to_qubit(r, c)
+                if direction == "clockwise":
+                    rr, cc = c, self.d - 1 - r
+                else:
+                    rr, cc = self.d - 1 - c, r
+                perm[local] = self._row_col_to_qubit(rr, cc)
+        return perm
+
+    def _decompose_permutation_to_cycles(self, perm: dict[int, int]) -> list[list[int]]:
+        cycles: list[list[int]] = []
+        visited: set[int] = set()
+        for start in range(self.d**2):
+            if start in visited:
+                continue
+            cycle: list[int] = []
+            cur = start
+            while cur not in visited:
+                visited.add(cur)
+                cycle.append(cur)
+                cur = perm[cur]
+            if len(cycle) > 1:
+                cycles.append(cycle)
+        return cycles
+
     def _choose_circuit_representative_qubits(self) -> list[int]:
         """
         choose a representative qubit for each B_p
@@ -92,22 +128,149 @@ class SurfaceCode():
 
         return representatives
 
+    def _map_local_to_as_dual(self, local_qubit: int) -> int:
+        """Map local index to the As-dual index via 90-degree clockwise rotation."""
+        row, col = divmod(local_qubit, self.d)
+        return self._row_col_to_qubit(col, self.d - 1 - row)
+
+    def _add_h_with_noise(
+        self,
+        circuit: QuantumCircuit,
+        local_qubit: int,
+        p: float,
+        qubit_offset: int,
+        local_mapper: Callable[[int], int] | None = None,
+    ) -> None:
+        mapped_local = local_mapper(local_qubit) if local_mapper is not None else local_qubit
+        qubit = self._local_to_global(mapped_local, qubit_offset)
+        circuit.add_H_gate(qubit)
+        if p > 0:
+            circuit.add_gate(self.noise_model(qubit, p))
+
+    def _add_cnot_with_noise(
+        self,
+        circuit: QuantumCircuit,
+        control_local: int,
+        target_local: int,
+        p: float,
+        qubit_offset: int,
+        local_mapper: Callable[[int], int] | None = None,
+    ) -> None:
+        mapped_control = local_mapper(control_local) if local_mapper is not None else control_local
+        mapped_target = local_mapper(target_local) if local_mapper is not None else target_local
+        control = self._local_to_global(mapped_control, qubit_offset)
+        target = self._local_to_global(mapped_target, qubit_offset)
+        circuit.add_CNOT_gate(control, target)
+        if p > 0:
+            circuit.add_gate(TwoQubitDepolarizingNoise(control, target, p))
+
+    def _prepare_logical_state_by_circuit_layers(
+        self,
+        state: QuantumState,
+        p: float,
+        qubit_offset: int,
+        circuit_n_qubit: int | None,
+        local_mapper: Callable[[int], int] | None = None,
+        reverse_cnot: bool = False,
+    ) -> None:
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+        d = self.d
+        mid_col = d // 2
+        prep_circuit = QuantumCircuit(n_qubit)
+
+        for rep in self._choose_circuit_representative_qubits():
+            self._add_h_with_noise(prep_circuit, rep, p, qubit_offset, local_mapper)
+
+        for col in range(d):
+            if col == mid_col:
+                continue
+            start_row = (col % 2) if col < mid_col else ((col + 1) % 2)
+            for row in range(start_row, d - 1, 2):
+                control = self._row_col_to_qubit(row, col)
+                target = self._row_col_to_qubit(row + 1, col)
+                if reverse_cnot:
+                    control, target = target, control
+                self._add_cnot_with_noise(
+                    prep_circuit,
+                    control,
+                    target,
+                    p,
+                    qubit_offset,
+                    local_mapper,
+                )
+
+        for phase in (0, 1):
+            for row in range(d):
+                if (row + phase) % 2 == 0:
+                    control_col = mid_col + 1
+                else:
+                    control_col = mid_col - 1
+                control = self._row_col_to_qubit(row, control_col)
+                target = self._row_col_to_qubit(row, mid_col)
+                if reverse_cnot:
+                    control, target = target, control
+                self._add_cnot_with_noise(
+                    prep_circuit,
+                    control,
+                    target,
+                    p,
+                    qubit_offset,
+                    local_mapper,
+                )
+
+        for offset in range(2, mid_col + 1):
+            left_control_col = mid_col - offset
+            left_target_col = left_control_col + 1
+            right_control_col = mid_col + offset
+            right_target_col = right_control_col - 1
+            for row in range(d):
+                left_control = self._row_col_to_qubit(row, left_control_col)
+                left_target = self._row_col_to_qubit(row, left_target_col)
+                if reverse_cnot:
+                    left_control, left_target = left_target, left_control
+                self._add_cnot_with_noise(
+                    prep_circuit,
+                    left_control,
+                    left_target,
+                    p,
+                    qubit_offset,
+                    local_mapper,
+                )
+                right_control = self._row_col_to_qubit(row, right_control_col)
+                right_target = self._row_col_to_qubit(row, right_target_col)
+                if reverse_cnot:
+                    right_control, right_target = right_target, right_control
+                self._add_cnot_with_noise(
+                    prep_circuit,
+                    right_control,
+                    right_target,
+                    p,
+                    qubit_offset,
+                    local_mapper,
+                )
+
+        prep_circuit.update_quantum_state(state)
+
     def prepare_logical_zero_by_syndrome_measurement(
         self,
         state: QuantumState,
         ancilla_idx: int,
-        p: float = 0.0
+        p: float = 0.0,
+        qubit_offset: int = 0,
+        circuit_n_qubit: int | None = None
     ) -> dict[tuple[int, ...], int]:
         """prepare the logical |0>  by syndrome measurement of B_p"""
         bp_positions = self._get_Bp_position()
         prep_bp: dict[tuple[int, ...], int] = {}
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
 
         for i, bp in enumerate(bp_positions):
-            prep_circuit = QuantumCircuit(self.total_n_qubit)
+            prep_circuit = QuantumCircuit(n_qubit)
             prep_circuit.add_H_gate(ancilla_idx)
             if p > 0:
                 prep_circuit.add_gate(self.noise_model(ancilla_idx, p))
-            for target in bp:
+            for target_local in bp:
+                target = self._local_to_global(target_local, qubit_offset)
                 prep_circuit.add_CNOT_gate(ancilla_idx, target)
                 if p > 0:
                     prep_circuit.add_gate(TwoQubitDepolarizingNoise(ancilla_idx, target, p))
@@ -125,73 +288,88 @@ class SurfaceCode():
     def prepare_logical_zero_by_circuit(
         self,
         state: QuantumState,
-        p: float = 0.0
+        p: float = 0.0,
+        qubit_offset: int = 0,
+        circuit_n_qubit: int | None = None
     ) -> dict[tuple[int, ...], int]:
         """prepare the logical |0> without using ancilla"""
         if self.d < 3 or self.d % 2 == 0:
             raise ValueError("Circuit-based preparation supports odd code distance d >= 3.")
-
-        def add_h(circuit: QuantumCircuit, qubit: int) -> None:
-            circuit.add_H_gate(qubit)
-            if p > 0:
-                circuit.add_gate(self.noise_model(qubit, p))
-
-        def add_cnot(circuit: QuantumCircuit, control: int, target: int) -> None:
-            circuit.add_CNOT_gate(control, target)
-            if p > 0:
-                circuit.add_gate(TwoQubitDepolarizingNoise(control, target, p))
-
-        d = self.d
-        mid_col = d // 2
-        prep_circuit = QuantumCircuit(self.total_n_qubit)
-
-        # (1) Representative qubits へのHadamard
-        for rep in self._choose_circuit_representative_qubits():
-            add_h(prep_circuit, rep)
-
-        # (2) 縦方向 CNOT 層
-        for col in range(d):
-            if col == mid_col:
-                continue
-            start_row = (col % 2) if col < mid_col else ((col + 1) % 2)
-            for row in range(start_row, d - 1, 2):
-                control = self._row_col_to_qubit(row, col)
-                target = self._row_col_to_qubit(row + 1, col)
-                add_cnot(prep_circuit, control, target)
-
-        # (3)(4) 中央列への CNOT 2層（行パリティで制御側を交互に反転）
-        for phase in (0, 1):
-            for row in range(d):
-                if (row + phase) % 2 == 0:
-                    control_col = mid_col + 1
-                else:
-                    control_col = mid_col - 1
-                control = self._row_col_to_qubit(row, control_col)
-                target = self._row_col_to_qubit(row, mid_col)
-                add_cnot(prep_circuit, control, target)
-
-        # (5..): 外側列を内側へ畳み込む層（d=3 では空）
-        for offset in range(2, mid_col + 1):
-            left_control_col = mid_col - offset
-            left_target_col = left_control_col + 1
-            right_control_col = mid_col + offset
-            right_target_col = right_control_col - 1
-            for row in range(d):
-                add_cnot(
-                    prep_circuit,
-                    self._row_col_to_qubit(row, left_control_col),
-                    self._row_col_to_qubit(row, left_target_col),
-                )
-                add_cnot(
-                    prep_circuit,
-                    self._row_col_to_qubit(row, right_control_col),
-                    self._row_col_to_qubit(row, right_target_col),
-                )
-
-        prep_circuit.update_quantum_state(state)
+        self._prepare_logical_state_by_circuit_layers(
+            state=state,
+            p=p,
+            qubit_offset=qubit_offset,
+            circuit_n_qubit=circuit_n_qubit,
+            local_mapper=None,
+        )
 
         # 回路準備では準備時シンドロームを測らないため、ゼロ固定で返す
         return {tuple(bp): 0 for bp in self._get_Bp_position()}
+
+    def prepare_logical_plus_by_circuit(
+        self,
+        state: QuantumState,
+        p: float = 0.0,
+        qubit_offset: int = 0,
+        circuit_n_qubit: int | None = None
+    ) -> dict[tuple[int, ...], int]:
+        """Prepare logical |+> without ancilla via |+>^n initialization + As-side circuit."""
+        if self.d < 3 or self.d % 2 == 0:
+            raise ValueError("Circuit-based preparation supports odd code distance d >= 3.")
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+
+        # Start from |+>^{\otimes n} so Bp=+1 is satisfied by construction.
+        init_circuit = QuantumCircuit(n_qubit)
+        for local_idx in range(self.d**2):
+            self._add_h_with_noise(init_circuit, local_idx, p, qubit_offset, local_mapper=None)
+        init_circuit.update_quantum_state(state)
+
+        # Realize the As-side projector structure with dual-mapped layers.
+        self._prepare_logical_state_by_circuit_layers(
+            state=state,
+            p=p,
+            qubit_offset=qubit_offset,
+            circuit_n_qubit=circuit_n_qubit,
+            local_mapper=self._map_local_to_as_dual,
+            reverse_cnot=True,
+        )
+
+        # Circuit preparation does not measure stabilizers; return zero-initialized As syndrome.
+        return {tuple(as_pos): 0 for as_pos in self._get_As_position()}
+
+    def apply_logical_hadamard(
+        self,
+        state: QuantumState,
+        p: float = 0.0,
+        qubit_offset: int = 0,
+        circuit_n_qubit: int | None = None,
+        rotation_direction: str = "clockwise",
+    ) -> None:
+        """
+        Logical H by method (1): transversal H on all data qubits + 90-degree patch rotation.
+        """
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+        circuit = QuantumCircuit(n_qubit)
+
+        # Transversal H on data qubits.
+        for local_idx in range(self.d**2):
+            global_idx = self._local_to_global(local_idx, qubit_offset)
+            circuit.add_H_gate(global_idx)
+            if p > 0:
+                circuit.add_gate(self.noise_model(global_idx, p))
+
+        # Physical in-patch qubit permutation that realizes lattice rotation.
+        perm = self._build_rotation_permutation(rotation_direction)
+        cycles = self._decompose_permutation_to_cycles(perm)
+        for cycle in cycles:
+            anchor = self._local_to_global(cycle[0], qubit_offset)
+            for local_idx in cycle[1:]:
+                target = self._local_to_global(local_idx, qubit_offset)
+                circuit.add_SWAP_gate(anchor, target)
+                if p > 0:
+                    circuit.add_gate(TwoQubitDepolarizingNoise(anchor, target, p))
+
+        circuit.update_quantum_state(state)
 
     def measure_stabilizers(
         self,
@@ -199,7 +377,9 @@ class SurfaceCode():
         stabs_type: str,
         ancilla_idx: int,
         reg_offset: int,
-        p: float = 0.0
+        p: float = 0.0,
+        qubit_offset: int = 0,
+        circuit_n_qubit: int | None = None
     ) -> dict[tuple[int, ...], int]:
         """
         QuantumState を受け取り、物理的な測定を行ってシンドロームを返す
@@ -207,15 +387,17 @@ class SurfaceCode():
         """
         stabs = self._get_As_position() if stabs_type == 'As' else self._get_Bp_position()
         results = {}
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
 
         for i, qubits in enumerate(stabs):
-            meas_circuit = QuantumCircuit(self.total_n_qubit)
+            meas_circuit = QuantumCircuit(n_qubit)
             register_idx = reg_offset + i
 
             if stabs_type == 'Bp':
                 meas_circuit.add_H_gate(ancilla_idx)
 
-            for target in qubits:
+            for target_local in qubits:
+                target = self._local_to_global(target_local, qubit_offset)
                 if stabs_type == 'Bp':
                     meas_circuit.add_CNOT_gate(ancilla_idx, target)
                 else:
@@ -234,14 +416,74 @@ class SurfaceCode():
 
         return results
 
-    def measure_logical_z(self, state: QuantumState) -> int:
+    def measure_logical_z(self, state: QuantumState, qubit_offset: int = 0) -> int:
         """get the parity of logical Z by sampling"""
         sample_int = state.sampling(1)[0]
         parity = 0
         for i in range(self.d):
-            if (sample_int >> i) & 1:
+            if (sample_int >> (qubit_offset + i)) & 1:
                 parity ^= 1
         return parity
+
+    def _logical_z_path_local(self) -> list[int]:
+        """Local data-qubit indices for the default logical-Z path (top row)."""
+        return list(range(self.d))
+
+    def _logical_x_path_local(self) -> list[int]:
+        """Local data-qubit indices for the default logical-X path (left column)."""
+        return list(range(0, self.d**2, self.d))
+
+    def _measure_logical_parity_destructive(
+        self,
+        state: QuantumState,
+        local_path: list[int],
+        reg_offset: int,
+        qubit_offset: int,
+        x_basis: bool,
+    ) -> int:
+        """Destructively measure path parity in Z basis or X basis (via pre-H)."""
+        parity = 0
+        n_qubit = state.get_qubit_count()
+        for i, local_idx in enumerate(local_path):
+            global_idx = self._local_to_global(local_idx, qubit_offset)
+            reg_idx = reg_offset + i
+            circuit = QuantumCircuit(n_qubit)
+            if x_basis:
+                circuit.add_H_gate(global_idx)
+            circuit.add_gate(Measurement(global_idx, reg_idx))
+            circuit.update_quantum_state(state)
+            parity ^= state.get_classical_value(reg_idx)
+        return parity
+
+    def measure_logical_z_destructive(
+        self,
+        state: QuantumState,
+        reg_offset: int = 0,
+        qubit_offset: int = 0,
+    ) -> int:
+        """Destructively measure logical-Z parity (0 for +1 eigenvalue, 1 for -1)."""
+        return self._measure_logical_parity_destructive(
+            state=state,
+            local_path=self._logical_z_path_local(),
+            reg_offset=reg_offset,
+            qubit_offset=qubit_offset,
+            x_basis=False,
+        )
+
+    def measure_logical_x_destructive(
+        self,
+        state: QuantumState,
+        reg_offset: int = 0,
+        qubit_offset: int = 0,
+    ) -> int:
+        """Destructively measure logical-X parity (0 for +1 eigenvalue, 1 for -1)."""
+        return self._measure_logical_parity_destructive(
+            state=state,
+            local_path=self._logical_x_path_local(),
+            reg_offset=reg_offset,
+            qubit_offset=qubit_offset,
+            x_basis=True,
+        )
 
     def _build_matching_graph(
         self,
@@ -294,3 +536,77 @@ class SurfaceCode():
 
         prediction = self.matching_z.decode(list(bp_syndrome.values()))
         return int(prediction[0]) if len(prediction) > 0 else 0
+
+
+class MultiPatchSurfaceCode():
+    """Container for multiple surface-code patches and transversal inter-patch CNOT."""
+
+    def __init__(self, d: int, noise_model: QuantumGateBase, n_patches: int) -> None:
+        if n_patches < 2:
+            raise ValueError("n_patches must be at least 2.")
+
+        self.d = d
+        self.noise_model = noise_model
+        self.n_patches = n_patches
+        self.patches: list[SurfaceCode] = []
+        self.patches = [
+            SurfaceCode(d=d, noise_model=noise_model) for _ in range(n_patches)
+        ]
+        self.patch_n_qubit = self.patches[0].n_qubit()
+        self.total_n_qubit = self.patch_n_qubit * n_patches
+        self._cnot_cache: dict[tuple[int, int], QuantumCircuit] = {}
+
+    def n_qubit(self) -> int:
+        return self.total_n_qubit
+
+    def patch(self, patch_idx: int) -> SurfaceCode:
+        self._validate_patch_index(patch_idx)
+        return self.patches[patch_idx]
+
+    def patch_offset(self, patch_idx: int) -> int:
+        self._validate_patch_index(patch_idx)
+        return patch_idx * self.patch_n_qubit
+
+    def ancilla_index(self, patch_idx: int) -> int:
+        return self.patch_offset(patch_idx) + self.d**2
+
+    def _validate_patch_index(self, patch_idx: int) -> None:
+        if patch_idx < 0 or patch_idx >= self.n_patches:
+            raise IndexError(f"patch index out of range: {patch_idx}")
+
+    def _build_transversal_CNOT_circuit(self, control_patch: int, target_patch: int) -> QuantumCircuit:
+        circuit = QuantumCircuit(self.total_n_qubit)
+        control_offset = self.patch_offset(control_patch)
+        target_offset = self.patch_offset(target_patch)
+        for local_idx in range(self.d**2):
+            circuit.add_CNOT_gate(control_offset + local_idx, target_offset + local_idx)
+        return circuit
+
+    def apply_transversal_CNOT(
+        self,
+        state: QuantumState,
+        control_patch: int,
+        target_patch: int,
+        p: float = 0.0
+    ) -> None:
+        self._validate_patch_index(control_patch)
+        self._validate_patch_index(target_patch)
+        if control_patch == target_patch:
+            raise ValueError("control_patch and target_patch must be different.")
+
+        if p == 0.0:
+            key = (control_patch, target_patch)
+            if key not in self._cnot_cache:
+                self._cnot_cache[key] = self._build_transversal_CNOT_circuit(control_patch, target_patch)
+            self._cnot_cache[key].update_quantum_state(state)
+            return
+
+        circuit = QuantumCircuit(self.total_n_qubit)
+        control_offset = self.patch_offset(control_patch)
+        target_offset = self.patch_offset(target_patch)
+        for local_idx in range(self.d**2):
+            control_idx = control_offset + local_idx
+            target_idx = target_offset + local_idx
+            circuit.add_CNOT_gate(control_idx, target_idx)
+            circuit.add_gate(TwoQubitDepolarizingNoise(control_idx, target_idx, p))
+        circuit.update_quantum_state(state)

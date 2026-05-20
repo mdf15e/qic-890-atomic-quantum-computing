@@ -86,7 +86,7 @@ def _generate_and_save_plot(proto, tomo_low, tomo_high):
     plt.legend(loc='upper right')
     plt.tight_layout()
 
-    output_path = f"src/simulations/output/protocol_vs_tomography_comparison_epsilon_{epsilon}.png"
+    output_path = f"src/simulations/outputs/protocol_vs_tomography_comparison_epsilon_{epsilon}.png"
     os.makedirs(os.path.dirname(output_path), exist_ok=True)
     plt.savefig(output_path, dpi=300)
     print(f"\nSaved clean empirical verification plot to: {output_path}")

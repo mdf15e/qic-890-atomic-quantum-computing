@@ -4,7 +4,7 @@ import pytest
 from qulacs import QuantumState
 from qulacs.gate import DepolarizingNoise, X
 
-from src.models.surface_code import SurfaceCode
+from src.models.surface_code import MultiPatchSurfaceCode, SurfaceCode
 
 
 DISTANCE = 3
@@ -55,14 +55,14 @@ def _run_prepare_logical_zero(surface_code: SurfaceCode, state: QuantumState, an
 
 
 def test_surface_code_basic_properties(surface_code: SurfaceCode) -> None:
-    """コード距離3で time-shift trick により qubit 数が d^2+1 になっていることを確認する。"""
+    """Verify that distance-3 uses d^2+1 qubits with the time-shift trick."""
     assert surface_code.n_qubit() == DISTANCE**2 + 1
     assert len(surface_code._get_As_position()) == 4
     assert len(surface_code._get_Bp_position()) == 4
 
 
 def test_as_positions_for_d3_match_expected_layout(surface_code: SurfaceCode) -> None:
-    """コード距離3におけるAsスタビライザーの配置インデックスが期待値と一致することを確認する。"""
+    """Verify As stabilizer indices for distance-3 match the expected layout."""
     expected_as = [
         [1, 2, 4, 5],
         [0, 3],
@@ -73,7 +73,7 @@ def test_as_positions_for_d3_match_expected_layout(surface_code: SurfaceCode) ->
 
 
 def test_bp_positions_for_d3_match_expected_layout(surface_code: SurfaceCode) -> None:
-    """コード距離3におけるBpスタビライザーの配置インデックスが期待値と一致することを確認する。"""
+    """Verify Bp stabilizer indices for distance-3 match the expected layout."""
     expected_bp = [
         [0, 1, 3, 4],
         [4, 5, 7, 8],
@@ -84,13 +84,13 @@ def test_bp_positions_for_d3_match_expected_layout(surface_code: SurfaceCode) ->
 
 
 def test_d5_qubit_reduction_is_26() -> None:
-    """コード距離5で必要qubit数が49ではなく26に削減されることを確認する。"""
+    """Verify distance-5 reduces qubit count from 49 to 26."""
     sc5 = SurfaceCode(d=5, noise_model=DepolarizingNoise)
     assert sc5.n_qubit() == 26
 
 
 def test_stabilizer_position_counts_and_sizes_for_d5() -> None:
-    """コード距離5でAs/Bpの個数と各スタビライザーのサイズが妥当であることを確認する。"""
+    """Verify As/Bp counts and stabilizer sizes are valid for distance-5."""
     distance = 5
     sc5 = SurfaceCode(d=distance, noise_model=DepolarizingNoise)
     as_positions = sc5._get_As_position()
@@ -104,7 +104,7 @@ def test_stabilizer_position_counts_and_sizes_for_d5() -> None:
 
 
 def test_circuit_representative_qubits_match_s5_pattern_for_d5() -> None:
-    """コード距離5の回路準備で代表qubitの配置が補助資料S5のパターンと一致することを確認する。"""
+    """Verify representative qubit placement for distance-5 matches the S5 pattern."""
     sc5 = SurfaceCode(d=5, noise_model=DepolarizingNoise)
     reps = sc5._choose_circuit_representative_qubits()
     rep_coords = {(q // 5, q % 5) for q in reps}
@@ -119,7 +119,7 @@ def test_circuit_representative_qubits_match_s5_pattern_for_d5() -> None:
 
 
 def test_circuit_representative_qubits_are_unique_for_odd_distances() -> None:
-    """奇数コード距離では代表qubitが重複せずBp数と同数選ばれることを確認する。"""
+    """Verify representative qubits are unique and match Bp count for odd distances."""
     for d in (3, 5, 7):
         sc = SurfaceCode(d=d, noise_model=DepolarizingNoise)
         reps = sc._choose_circuit_representative_qubits()
@@ -128,7 +128,7 @@ def test_circuit_representative_qubits_are_unique_for_odd_distances() -> None:
 
 
 def test_measure_stabilizers_as_matches_expected_parity(surface_code: SurfaceCode) -> None:
-    """単一Xエラーに対するAsシンドローム測定結果が期待パリティと一致することを確認する。"""
+    """Verify As syndrome parity for a single X error matches expectation."""
     state = _make_state_with_x_errors(surface_code, [1])
     as_positions = surface_code._get_As_position()
 
@@ -141,7 +141,7 @@ def test_measure_stabilizers_as_matches_expected_parity(surface_code: SurfaceCod
 
 
 def test_prepare_logical_zero_resets_reused_ancilla(surface_code: SurfaceCode) -> None:
-    """準備時に使い回したancillaが最後に|0>へリセットされることを確認する。"""
+    """Verify reused ancilla is reset to |0> after logical-zero preparation."""
     ancilla_idx = DISTANCE**2
     state = QuantumState(surface_code.n_qubit())
     state.set_zero_state()
@@ -156,18 +156,37 @@ def test_prepare_logical_zero_resets_reused_ancilla(surface_code: SurfaceCode) -
 
 
 def test_prepare_logical_zero_by_circuit_runs_and_returns_zero_prep_syndrome(surface_code: SurfaceCode) -> None:
-    """回路型の論理0準備が実行でき、準備時シンドローム辞書を0埋めで返すことを確認する。"""
-    state = QuantumState(surface_code.n_qubit())
-    state.set_zero_state()
-    prep_bp = surface_code.prepare_logical_zero_by_circuit(state, p=0.0)
-
+    """Verify logical-zero circuit preparation returns zero prep syndrome and deterministic logical-Z +1."""
+    n_trials = 32
     expected_keys = {tuple(bp) for bp in surface_code._get_Bp_position()}
-    assert set(prep_bp.keys()) == expected_keys
-    assert all(val == 0 for val in prep_bp.values())
+
+    for _ in range(n_trials):
+        state = QuantumState(surface_code.n_qubit())
+        state.set_zero_state()
+        prep_bp = surface_code.prepare_logical_zero_by_circuit(state, p=0.0)
+
+        assert set(prep_bp.keys()) == expected_keys
+        assert all(val == 0 for val in prep_bp.values())
+
+        # Parity bit 0 corresponds to logical-Z eigenvalue +1.
+        logical_z_parity = surface_code.measure_logical_z_destructive(state, reg_offset=32)
+        assert logical_z_parity == 0
+
+
+def test_prepare_logical_plus_by_circuit_has_deterministic_logical_x_plus(surface_code: SurfaceCode) -> None:
+    """Verify circuit-based logical-plus preparation gives deterministic logical-X eigenvalue +1."""
+    n_trials = 32
+    for _ in range(n_trials):
+        state = QuantumState(surface_code.n_qubit())
+        state.set_zero_state()
+        surface_code.prepare_logical_plus_by_circuit(state, p=0.0)
+
+        logical_x_parity = surface_code.measure_logical_x_destructive(state, reg_offset=64)
+        assert logical_x_parity == 0
 
 
 def test_prepare_logical_zero_by_circuit_rejects_even_distance() -> None:
-    """回路型準備が偶数コード距離では未対応としてValueErrorを送出することを確認する。"""
+    """Verify circuit-based preparation raises ValueError for even code distance."""
     sc4 = SurfaceCode(d=4, noise_model=DepolarizingNoise)
     state = QuantumState(sc4.n_qubit())
     state.set_zero_state()
@@ -175,14 +194,23 @@ def test_prepare_logical_zero_by_circuit_rejects_even_distance() -> None:
         sc4.prepare_logical_zero_by_circuit(state, p=0.0)
 
 
+def test_prepare_logical_plus_by_circuit_rejects_even_distance() -> None:
+    """Verify circuit-based logical-plus preparation raises ValueError for even code distance."""
+    sc4 = SurfaceCode(d=4, noise_model=DepolarizingNoise)
+    state = QuantumState(sc4.n_qubit())
+    state.set_zero_state()
+    with pytest.raises(ValueError, match="odd code distance"):
+        sc4.prepare_logical_plus_by_circuit(state, p=0.0)
+
+
 def test_decode_x_error_no_error(surface_code: SurfaceCode) -> None:
-    """Asシンドロームが全0のときにMWPM予測が論理フリップなし（0）を返すことを確認する。"""
+    """Verify MWPM predicts no logical flip when As syndrome is all zeros."""
     as_syndrome = {tuple(pos): 0 for pos in surface_code._get_As_position()}
     assert surface_code.decode_x_error(as_syndrome) == 0
 
 
 def test_decode_random_single_x_errors_match_logical_parity(surface_code: SurfaceCode) -> None:
-    """乱数で選んだ単一物理XエラーでMWPM予測が実際の論理Zパリティと一致することを確認する。"""
+    """Verify MWPM prediction matches logical-Z parity for random single X errors."""
     rng = random.Random(RANDOM_SEED)
     for _ in range(RANDOM_SINGLE_TRIALS):
         error_qubit = rng.randrange(DISTANCE**2)
@@ -197,7 +225,7 @@ def test_decode_random_single_x_errors_match_logical_parity(surface_code: Surfac
 
 
 def test_decode_random_double_x_errors_returns_binary(surface_code: SurfaceCode) -> None:
-    """乱数で選んだ2量子ビットXエラーでもMWPM復号結果が0/1で返ることを確認する。"""
+    """Verify MWPM decode result is binary for random double X errors."""
     rng = random.Random(RANDOM_SEED + 1)
     for _ in range(RANDOM_DOUBLE_TRIALS):
         error_qubits = rng.sample(range(DISTANCE**2), 2)
@@ -211,7 +239,7 @@ def test_decode_random_double_x_errors_returns_binary(surface_code: SurfaceCode)
 
 
 def test_decode_random_single_z_errors_match_logical_parity(surface_code: SurfaceCode) -> None:
-    """乱数で選んだ単一物理ZエラーでMWPM予測が実際の論理Xパリティと一致することを確認する。"""
+    """Verify MWPM prediction matches logical-X parity for random single Z errors."""
     rng = random.Random(RANDOM_SEED + 2)
     bp_positions = surface_code._get_Bp_position()
     for _ in range(RANDOM_SINGLE_TRIALS):
@@ -225,7 +253,7 @@ def test_decode_random_single_z_errors_match_logical_parity(surface_code: Surfac
 
 
 def test_long_x_error_chain_can_cause_logical_error_after_mwpm() -> None:
-    """長い物理XエラーチェンではMWPM後に論理エラーが残り得ることを確認する。"""
+    """Verify a long physical X-error chain can leave a logical error after MWPM."""
     distance = 5
     sc = SurfaceCode(d=distance, noise_model=DepolarizingNoise)
     ancilla_idx = distance**2
@@ -240,3 +268,53 @@ def test_long_x_error_chain_can_cause_logical_error_after_mwpm() -> None:
 
     assert len(error_chain) > (distance - 1) // 2
     assert (actual_flip ^ predicted_flip) == 1
+
+
+def test_two_patch_surface_code_basic_properties() -> None:
+    """Verify two-patch mode places two SurfaceCode patches in one shared state space."""
+    d = 3
+    two_patch = MultiPatchSurfaceCode(d=d, noise_model=DepolarizingNoise, n_patches=2)
+    patch_n = d**2 + 1
+
+    assert two_patch.n_qubit() == 2 * patch_n
+    assert two_patch.patch_offset(0) == 0
+    assert two_patch.patch_offset(1) == patch_n
+    assert two_patch.ancilla_index(0) == d**2
+    assert two_patch.ancilla_index(1) == patch_n + d**2
+
+
+def test_two_patch_transversal_cnot_maps_control_x_to_target_x() -> None:
+    """Verify transversal CNOT propagates control-side X to the corresponding target qubit."""
+    d = 3
+    two_patch = MultiPatchSurfaceCode(d=d, noise_model=DepolarizingNoise, n_patches=2)
+    state = QuantumState(two_patch.n_qubit())
+    state.set_zero_state()
+
+    local_idx = 0
+    control_idx = two_patch.patch_offset(0) + local_idx
+    target_idx = two_patch.patch_offset(1) + local_idx
+    X(control_idx).update_quantum_state(state)
+
+    two_patch.apply_transversal_CNOT(state, control_patch=0, target_patch=1, p=0.0)
+
+    sample = state.sampling(1)[0]
+    control_bit = (sample >> control_idx) & 1
+    target_bit = (sample >> target_idx) & 1
+    assert control_bit == 1
+    assert target_bit == 1
+
+
+def test_surface_code_measure_logical_z_supports_qubit_offset() -> None:
+    """Verify logical-Z measurement works with a patch offset in a shared state."""
+    d = 3
+    multi = MultiPatchSurfaceCode(d=d, noise_model=DepolarizingNoise, n_patches=3)
+    state = QuantumState(multi.n_qubit())
+    state.set_zero_state()
+
+    middle_patch = 1
+    offset = multi.patch_offset(middle_patch)
+    X(offset).update_quantum_state(state)
+
+    patch = multi.patch(middle_patch)
+    measured = patch.measure_logical_z(state, qubit_offset=offset)
+    assert measured == 1
