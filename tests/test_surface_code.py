@@ -169,7 +169,7 @@ def test_prepare_logical_zero_by_circuit_runs_and_returns_zero_prep_syndrome(sur
         assert all(val == 0 for val in prep_bp.values())
 
         # Parity bit 0 corresponds to logical-Z eigenvalue +1.
-        logical_z_parity = surface_code.measure_logical_z_destructive(state, reg_offset=32)
+        logical_z_parity, _ = surface_code.measure_logical_z_destructive(state, reg_offset=32)
         assert logical_z_parity == 0
 
 
@@ -181,7 +181,7 @@ def test_prepare_logical_plus_by_circuit_has_deterministic_logical_x_plus(surfac
         state.set_zero_state()
         surface_code.prepare_logical_plus_by_circuit(state, p=0.0)
 
-        logical_x_parity = surface_code.measure_logical_x_destructive(state, reg_offset=64)
+        logical_x_parity, _ = surface_code.measure_logical_x_destructive(state, reg_offset=64)
         assert logical_x_parity == 0
 
 
@@ -201,6 +201,32 @@ def test_prepare_logical_plus_by_circuit_rejects_even_distance() -> None:
     state.set_zero_state()
     with pytest.raises(ValueError, match="odd code distance"):
         sc4.prepare_logical_plus_by_circuit(state, p=0.0)
+
+
+def test_apply_logical_hadamard_clockwise_maps_zero_to_plus(surface_code: SurfaceCode) -> None:
+    """Verify clockwise logical H maps |0_L> to |+_L>: logical-X eigenvalue is deterministically +1."""
+    n_trials = 32
+    for _ in range(n_trials):
+        state = QuantumState(surface_code.n_qubit())
+        state.set_zero_state()
+        surface_code.prepare_logical_zero_by_circuit(state, p=0.0)
+        surface_code.apply_logical_hadamard(state, p=0.0, rotation_direction="clockwise")
+
+        logical_x_parity, _ = surface_code.measure_logical_x_destructive(state, reg_offset=32)
+        assert logical_x_parity == 0
+
+
+def test_apply_logical_hadamard_counterclockwise_maps_zero_to_plus(surface_code: SurfaceCode) -> None:
+    """Verify counterclockwise logical H maps |0_L> to |+_L>: logical-X eigenvalue is deterministically +1."""
+    n_trials = 32
+    for _ in range(n_trials):
+        state = QuantumState(surface_code.n_qubit())
+        state.set_zero_state()
+        surface_code.prepare_logical_zero_by_circuit(state, p=0.0)
+        surface_code.apply_logical_hadamard(state, p=0.0, rotation_direction="counterclockwise")
+
+        logical_x_parity, _ = surface_code.measure_logical_x_destructive(state, reg_offset=32)
+        assert logical_x_parity == 0
 
 
 def test_decode_x_error_no_error(surface_code: SurfaceCode) -> None:

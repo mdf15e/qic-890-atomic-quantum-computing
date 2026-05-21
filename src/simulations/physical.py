@@ -5,7 +5,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 # --- Global Configurations & Hyperparameters ---
-epsilon = 0.001
+epsilon = 0.002
 ratio = 0.05
 shots_budget = int(1 / (epsilon * (ratio ** 2)))              # O(1/epsilon) -> 400,000
 high_shots_tomo = int(1 / ((epsilon ** 2) * (ratio ** 2)))    # O(1/epsilon^2) -> 400,000,000

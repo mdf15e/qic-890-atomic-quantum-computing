@@ -12,6 +12,11 @@ class SurfaceCode():
         # MWPM decoding
         self.matching_x: pymatching.Matching | None = None
         self.matching_z: pymatching.Matching | None = None
+        # Precomputed geometry (d is immutable after construction)
+        self._as_positions: list[list[int]] = self._get_As_position()
+        self._bp_positions: list[list[int]] = self._get_Bp_position()
+        self._bp_representatives: list[int] = self._choose_circuit_representative_qubits()
+        self._rotation_cycles: dict[str, list[list[int]]] = {}
 
     def n_qubit(self) -> int:
         return self.total_n_qubit
@@ -103,7 +108,7 @@ class SurfaceCode():
         mid_col = d // 2
         representatives: list[int] = []
 
-        for bp in self._get_Bp_position():
+        for bp in self._bp_positions:
             coords = [(q // d, q % d, q) for q in bp]
             if len(bp) == 4:
                 top_row = min(r for r, _, _ in coords)
@@ -164,23 +169,26 @@ class SurfaceCode():
         if p > 0:
             circuit.add_gate(TwoQubitDepolarizingNoise(control, target, p))
 
-    def _prepare_logical_state_by_circuit_layers(
+    def _apply_representative_h_layer(
         self,
-        state: QuantumState,
+        circuit: QuantumCircuit,
         p: float,
         qubit_offset: int,
-        circuit_n_qubit: int | None,
-        local_mapper: Callable[[int], int] | None = None,
-        reverse_cnot: bool = False,
+        local_mapper: Callable[[int], int] | None,
     ) -> None:
-        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+        for rep in self._bp_representatives:
+            self._add_h_with_noise(circuit, rep, p, qubit_offset, local_mapper)
+
+    def _apply_vertical_cnot_layer(
+        self,
+        circuit: QuantumCircuit,
+        p: float,
+        qubit_offset: int,
+        local_mapper: Callable[[int], int] | None,
+        reverse_cnot: bool,
+    ) -> None:
         d = self.d
         mid_col = d // 2
-        prep_circuit = QuantumCircuit(n_qubit)
-
-        for rep in self._choose_circuit_representative_qubits():
-            self._add_h_with_noise(prep_circuit, rep, p, qubit_offset, local_mapper)
-
         for col in range(d):
             if col == mid_col:
                 continue
@@ -190,34 +198,37 @@ class SurfaceCode():
                 target = self._row_col_to_qubit(row + 1, col)
                 if reverse_cnot:
                     control, target = target, control
-                self._add_cnot_with_noise(
-                    prep_circuit,
-                    control,
-                    target,
-                    p,
-                    qubit_offset,
-                    local_mapper,
-                )
+                self._add_cnot_with_noise(circuit, control, target, p, qubit_offset, local_mapper)
 
+    def _apply_center_cnot_layers(
+        self,
+        circuit: QuantumCircuit,
+        p: float,
+        qubit_offset: int,
+        local_mapper: Callable[[int], int] | None,
+        reverse_cnot: bool,
+    ) -> None:
+        d = self.d
+        mid_col = d // 2
         for phase in (0, 1):
             for row in range(d):
-                if (row + phase) % 2 == 0:
-                    control_col = mid_col + 1
-                else:
-                    control_col = mid_col - 1
+                control_col = mid_col + 1 if (row + phase) % 2 == 0 else mid_col - 1
                 control = self._row_col_to_qubit(row, control_col)
                 target = self._row_col_to_qubit(row, mid_col)
                 if reverse_cnot:
                     control, target = target, control
-                self._add_cnot_with_noise(
-                    prep_circuit,
-                    control,
-                    target,
-                    p,
-                    qubit_offset,
-                    local_mapper,
-                )
+                self._add_cnot_with_noise(circuit, control, target, p, qubit_offset, local_mapper)
 
+    def _apply_outer_fold_layers(
+        self,
+        circuit: QuantumCircuit,
+        p: float,
+        qubit_offset: int,
+        local_mapper: Callable[[int], int] | None,
+        reverse_cnot: bool,
+    ) -> None:
+        d = self.d
+        mid_col = d // 2
         for offset in range(2, mid_col + 1):
             left_control_col = mid_col - offset
             left_target_col = left_control_col + 1
@@ -229,25 +240,33 @@ class SurfaceCode():
                 if reverse_cnot:
                     left_control, left_target = left_target, left_control
                 self._add_cnot_with_noise(
-                    prep_circuit,
-                    left_control,
-                    left_target,
-                    p,
-                    qubit_offset,
-                    local_mapper,
+                    circuit, left_control, left_target, p, qubit_offset, local_mapper
                 )
+
                 right_control = self._row_col_to_qubit(row, right_control_col)
                 right_target = self._row_col_to_qubit(row, right_target_col)
                 if reverse_cnot:
                     right_control, right_target = right_target, right_control
                 self._add_cnot_with_noise(
-                    prep_circuit,
-                    right_control,
-                    right_target,
-                    p,
-                    qubit_offset,
-                    local_mapper,
+                    circuit, right_control, right_target, p, qubit_offset, local_mapper
                 )
+
+    def _prepare_logical_state_by_circuit_layers(
+        self,
+        state: QuantumState,
+        p: float,
+        qubit_offset: int,
+        circuit_n_qubit: int | None,
+        local_mapper: Callable[[int], int] | None = None,
+        reverse_cnot: bool = False,
+    ) -> None:
+        n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+        prep_circuit = QuantumCircuit(n_qubit)
+
+        self._apply_representative_h_layer(prep_circuit, p, qubit_offset, local_mapper)
+        self._apply_vertical_cnot_layer(prep_circuit, p, qubit_offset, local_mapper, reverse_cnot)
+        self._apply_center_cnot_layers(prep_circuit, p, qubit_offset, local_mapper, reverse_cnot)
+        self._apply_outer_fold_layers(prep_circuit, p, qubit_offset, local_mapper, reverse_cnot)
 
         prep_circuit.update_quantum_state(state)
 
@@ -260,7 +279,7 @@ class SurfaceCode():
         circuit_n_qubit: int | None = None
     ) -> dict[tuple[int, ...], int]:
         """prepare the logical |0>  by syndrome measurement of B_p"""
-        bp_positions = self._get_Bp_position()
+        bp_positions = self._bp_positions
         prep_bp: dict[tuple[int, ...], int] = {}
         n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
 
@@ -304,7 +323,7 @@ class SurfaceCode():
         )
 
         # 回路準備では準備時シンドロームを測らないため、ゼロ固定で返す
-        return {tuple(bp): 0 for bp in self._get_Bp_position()}
+        return {tuple(bp): 0 for bp in self._bp_positions}
 
     def prepare_logical_plus_by_circuit(
         self,
@@ -335,7 +354,7 @@ class SurfaceCode():
         )
 
         # Circuit preparation does not measure stabilizers; return zero-initialized As syndrome.
-        return {tuple(as_pos): 0 for as_pos in self._get_As_position()}
+        return {tuple(as_pos): 0 for as_pos in self._as_positions}
 
     def apply_logical_hadamard(
         self,
@@ -359,8 +378,10 @@ class SurfaceCode():
                 circuit.add_gate(self.noise_model(global_idx, p))
 
         # Physical in-patch qubit permutation that realizes lattice rotation.
-        perm = self._build_rotation_permutation(rotation_direction)
-        cycles = self._decompose_permutation_to_cycles(perm)
+        if rotation_direction not in self._rotation_cycles:
+            perm = self._build_rotation_permutation(rotation_direction)
+            self._rotation_cycles[rotation_direction] = self._decompose_permutation_to_cycles(perm)
+        cycles = self._rotation_cycles[rotation_direction]
         for cycle in cycles:
             anchor = self._local_to_global(cycle[0], qubit_offset)
             for local_idx in cycle[1:]:
@@ -385,7 +406,7 @@ class SurfaceCode():
         QuantumState を受け取り、物理的な測定を行ってシンドロームを返す
         X型(Bp)測定時は自動的に基底変換ゲートを適用する
         """
-        stabs = self._get_As_position() if stabs_type == 'As' else self._get_Bp_position()
+        stabs = self._as_positions if stabs_type == 'As' else self._bp_positions
         results = {}
         n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
 
@@ -433,57 +454,57 @@ class SurfaceCode():
         """Local data-qubit indices for the default logical-X path (left column)."""
         return list(range(0, self.d**2, self.d))
 
-    def _measure_logical_parity_destructive(
+    def _measure_all_data_destructive(
         self,
         state: QuantumState,
-        local_path: list[int],
         reg_offset: int,
         qubit_offset: int,
         x_basis: bool,
-    ) -> int:
-        """Destructively measure path parity in Z basis or X basis (via pre-H)."""
-        parity = 0
+    ) -> list[int]:
+        """Measure all d² data qubits in Z or X (pre-H) basis; return outcomes indexed by local qubit."""
         n_qubit = state.get_qubit_count()
-        for i, local_idx in enumerate(local_path):
+        circuit = QuantumCircuit(n_qubit)
+        for local_idx in range(self.d**2):
             global_idx = self._local_to_global(local_idx, qubit_offset)
-            reg_idx = reg_offset + i
-            circuit = QuantumCircuit(n_qubit)
             if x_basis:
                 circuit.add_H_gate(global_idx)
-            circuit.add_gate(Measurement(global_idx, reg_idx))
-            circuit.update_quantum_state(state)
-            parity ^= state.get_classical_value(reg_idx)
-        return parity
+            circuit.add_gate(Measurement(global_idx, reg_offset + local_idx))
+        circuit.update_quantum_state(state)
+        return [state.get_classical_value(reg_offset + local_idx) for local_idx in range(self.d**2)]
 
     def measure_logical_z_destructive(
         self,
         state: QuantumState,
         reg_offset: int = 0,
         qubit_offset: int = 0,
-    ) -> int:
-        """Destructively measure logical-Z parity (0 for +1 eigenvalue, 1 for -1)."""
-        return self._measure_logical_parity_destructive(
-            state=state,
-            local_path=self._logical_z_path_local(),
-            reg_offset=reg_offset,
-            qubit_offset=qubit_offset,
-            x_basis=False,
-        )
+    ) -> tuple[int, dict[tuple[int, ...], int]]:
+        """Destructively measure logical Z: measure all d² data qubits in Z basis.
+
+        Returns (raw_parity, as_syndrome). For MWPM-corrected result:
+            raw_parity ^ self.decode_x_error(as_syndrome)
+        Requires d² consecutive classical registers starting at reg_offset.
+        """
+        outcomes = self._measure_all_data_destructive(state, reg_offset, qubit_offset, x_basis=False)
+        as_syndrome = {tuple(s): sum(outcomes[q] for q in s) % 2 for s in self._as_positions}
+        raw_parity = sum(outcomes[q] for q in self._logical_z_path_local()) % 2
+        return raw_parity, as_syndrome
 
     def measure_logical_x_destructive(
         self,
         state: QuantumState,
         reg_offset: int = 0,
         qubit_offset: int = 0,
-    ) -> int:
-        """Destructively measure logical-X parity (0 for +1 eigenvalue, 1 for -1)."""
-        return self._measure_logical_parity_destructive(
-            state=state,
-            local_path=self._logical_x_path_local(),
-            reg_offset=reg_offset,
-            qubit_offset=qubit_offset,
-            x_basis=True,
-        )
+    ) -> tuple[int, dict[tuple[int, ...], int]]:
+        """Destructively measure logical X: measure all d² data qubits in X basis.
+
+        Returns (raw_parity, bp_syndrome). For MWPM-corrected result:
+            raw_parity ^ self.decode_z_error(bp_syndrome)
+        Requires d² consecutive classical registers starting at reg_offset.
+        """
+        outcomes = self._measure_all_data_destructive(state, reg_offset, qubit_offset, x_basis=True)
+        bp_syndrome = {tuple(bp): sum(outcomes[q] for q in bp) % 2 for bp in self._bp_positions}
+        raw_parity = sum(outcomes[q] for q in self._logical_x_path_local()) % 2
+        return raw_parity, bp_syndrome
 
     def _build_matching_graph(
         self,
@@ -522,7 +543,7 @@ class SurfaceCode():
         if self.matching_x is None:
             # measure_logical_z は最上段 (0..d-1) の ZL パスを計測している
             zl_path = set(range(self.d))
-            self.matching_x = self._build_matching_graph(self._get_As_position(), zl_path)
+            self.matching_x = self._build_matching_graph(self._as_positions, zl_path)
 
         prediction = self.matching_x.decode(list(as_syndrome.values()))
         return int(prediction[0]) if len(prediction) > 0 else 0
@@ -532,7 +553,7 @@ class SurfaceCode():
         if self.matching_z is None:
             # 論理Xパスは最左列 (0, d, 2d, ...)
             xl_path = set(range(0, self.d**2, self.d))
-            self.matching_z = self._build_matching_graph(self._get_Bp_position(), xl_path)
+            self.matching_z = self._build_matching_graph(self._bp_positions, xl_path)
 
         prediction = self.matching_z.decode(list(bp_syndrome.values()))
         return int(prediction[0]) if len(prediction) > 0 else 0
@@ -548,7 +569,6 @@ class MultiPatchSurfaceCode():
         self.d = d
         self.noise_model = noise_model
         self.n_patches = n_patches
-        self.patches: list[SurfaceCode] = []
         self.patches = [
             SurfaceCode(d=d, noise_model=noise_model) for _ in range(n_patches)
         ]

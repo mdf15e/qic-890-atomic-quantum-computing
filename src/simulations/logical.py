@@ -76,6 +76,9 @@ def _project_patch_to_code_space(
         qubit_offset=offset,
         circuit_n_qubit=multi.n_qubit(),
     )
+    if any(v != 0 for v in bp.values()):
+        return False
+
     as_ = patch.measure_stabilizers(
         state,
         stabs_type="As",
@@ -85,7 +88,7 @@ def _project_patch_to_code_space(
         qubit_offset=offset,
         circuit_n_qubit=multi.n_qubit(),
     )
-    return all(v == 0 for v in bp.values()) and all(v == 0 for v in as_.values())
+    return all(v == 0 for v in as_.values())
 
 
 def run_single_trial(theta: float, p: float) -> tuple[bool, bool, int]:
@@ -130,7 +133,7 @@ def run_single_trial(theta: float, p: float) -> tuple[bool, bool, int]:
     # Destructive postselection on target logical Z.
     # Use disjoint classical-register regions for two logical measurements.
     target_patch = multi.patch(1)
-    target_z_parity = target_patch.measure_logical_z_destructive(
+    target_z_parity, _ = target_patch.measure_logical_z_destructive(
         state,
         reg_offset=0,
         qubit_offset=multi.patch_offset(1),
@@ -141,7 +144,7 @@ def run_single_trial(theta: float, p: float) -> tuple[bool, bool, int]:
 
     # Final H on control is absorbed into destructive logical-X measurement.
     control_patch = multi.patch(0)
-    control_x_parity = control_patch.measure_logical_x_destructive(
+    control_x_parity, _ = control_patch.measure_logical_x_destructive(
         state,
         reg_offset=64,
         qubit_offset=multi.patch_offset(0),
@@ -170,7 +173,7 @@ def _run_single_trial_with_context(
     multi.apply_transversal_CNOT(state, control_patch=0, target_patch=1, p=0.0)
 
     target_patch = multi.patch(1)
-    target_z_parity = target_patch.measure_logical_z_destructive(
+    target_z_parity, _ = target_patch.measure_logical_z_destructive(
         state,
         reg_offset=0,
         qubit_offset=multi.patch_offset(1),
@@ -180,7 +183,7 @@ def _run_single_trial_with_context(
         return True, False, 0
 
     control_patch = multi.patch(0)
-    control_x_parity = control_patch.measure_logical_x_destructive(
+    control_x_parity, _ = control_patch.measure_logical_x_destructive(
         state,
         reg_offset=64,
         qubit_offset=multi.patch_offset(0),
@@ -250,12 +253,10 @@ def run_protocol(
     if n_iter <= 0:
         return 0.0, 0.0
 
-    tasks: list[tuple[float, float, int]] = []
-    remaining = n_iter
-    while remaining > 0:
-        chunk_iter = min(CHUNK_SIZE, remaining)
-        tasks.append((theta, p, chunk_iter))
-        remaining -= chunk_iter
+    full_chunks, leftover = divmod(n_iter, CHUNK_SIZE)
+    tasks: list[tuple[float, float, int]] = [(theta, p, CHUNK_SIZE)] * full_chunks
+    if leftover:
+        tasks.append((theta, p, leftover))
 
     owns_executor = executor is None
     if owns_executor:
@@ -267,9 +268,7 @@ def run_protocol(
     if owns_executor:
         executor.shutdown()
 
-    projection_accepted_count = sum(r[0] for r in chunk_results)
-    target_z_postselected_count = sum(r[1] for r in chunk_results)
-    x_plus_count = sum(r[2] for r in chunk_results)
+    projection_accepted_count, target_z_postselected_count, x_plus_count = map(sum, zip(*chunk_results))
 
     if target_z_postselected_count == 0:
         return 0.0, 0.0
