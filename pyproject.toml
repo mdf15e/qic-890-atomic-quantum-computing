@@ -1,0 +1,39 @@
+[project]
+name = "rotation-magic-state-benchmarking"
+version = "0.1.0"
+description = "Research simulations for rotation magic-state benchmarking."
+readme = "README.md"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "click==8.3.1",
+    "en-core-web-sm @ https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl",
+    "matplotlib==3.10.7",
+    "numpy==1.26.4",
+    "pymatching==2.3.1",
+    "qulacs==0.6.13",
+    "spacy==3.8.14",
+]
+
+[dependency-groups]
+dev = [
+    "maturin==1.14.1",
+    "mypy==2.3.0",
+    "pytest==9.0.3",
+    "ruff==0.15.16",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+mypy_path = "."
+explicit_package_bases = true
+ignore_missing_imports = true

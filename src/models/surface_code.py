@@ -1,10 +1,14 @@
 import pymatching
-from typing import Callable
+from typing import Callable, Sequence
 from qulacs import QuantumCircuit, QuantumGateBase, QuantumState
-from qulacs.gate import DepolarizingNoise, TwoQubitDepolarizingNoise, Measurement, X
+from qulacs.gate import TwoQubitDepolarizingNoise, Measurement, X
 
-class SurfaceCode():
-    def __init__(self, d: int, noise_model: QuantumGateBase) -> None:
+SingleQubitNoise = Callable[[int, float], QuantumGateBase]
+
+
+class SurfaceCode:
+    def __init__(self, d: int, noise_model: SingleQubitNoise) -> None:
+        """Initialize a distance-d rotated surface-code patch."""
         self.d = d
         # 2204.11404 の time-shift trick: data (d^2) + 使い回し ancilla (1)
         self.total_n_qubit = d**2 + 1
@@ -17,8 +21,17 @@ class SurfaceCode():
         self._bp_positions: list[list[int]] = self._get_Bp_position()
         self._bp_representatives: list[int] = self._choose_circuit_representative_qubits()
         self._rotation_cycles: dict[str, list[list[int]]] = {}
+        self._stabilizer_measurement_circuit_cache: dict[
+            tuple[str, int, int, float, int, int],
+            list[tuple[tuple[int, ...], int, QuantumCircuit]],
+        ] = {}
+        self._destructive_measurement_circuit_cache: dict[
+            tuple[int, int, int, bool],
+            QuantumCircuit,
+        ] = {}
 
     def n_qubit(self) -> int:
+        """Return the number of qubits used by this patch."""
         return self.total_n_qubit
 
     def _get_As_position(self) -> list[list[int]]:
@@ -28,10 +41,9 @@ class SurfaceCode():
         for r in range(d - 1):
             for c in range(d - 1):
                 if (r + c) % 2 == 1:
-                    positions.append([
-                        r * d + c, r * d + c + 1,
-                        (r + 1) * d + c, (r + 1) * d + c + 1
-                    ])
+                    positions.append(
+                        [r * d + c, r * d + c + 1, (r + 1) * d + c, (r + 1) * d + c + 1]
+                    )
             if r % 2 == 0:
                 positions.append([r * d, (r + 1) * d])
             else:
@@ -45,10 +57,9 @@ class SurfaceCode():
         for r in range(d - 1):
             for c in range(d - 1):
                 if (r + c) % 2 == 0:
-                    positions.append([
-                        r * d + c, r * d + c + 1,
-                        (r + 1) * d + c, (r + 1) * d + c + 1
-                    ])
+                    positions.append(
+                        [r * d + c, r * d + c + 1, (r + 1) * d + c, (r + 1) * d + c + 1]
+                    )
         for c in range(d - 1):
             if c % 2 == 1:
                 positions.append([c, c + 1])
@@ -57,15 +68,19 @@ class SurfaceCode():
                     positions.append([(d - 1) * d + c, (d - 1) * d + c + 1])
         return positions
 
-    def _reset_ancilla_if_needed(self, state: QuantumState, register_idx: int, ancilla_idx: int) -> None:
+    def _reset_ancilla_if_needed(
+        self, state: QuantumState, register_idx: int, ancilla_idx: int
+    ) -> None:
         """reset ancilla to |0> by applying the logical X only when the measurement outcome is 1"""
         if state.get_classical_value(register_idx) == 1:
             X(ancilla_idx).update_quantum_state(state)
 
     def _row_col_to_qubit(self, row: int, col: int) -> int:
+        """Convert a data-qubit lattice coordinate to a local data index."""
         return row * self.d + col
 
     def _local_to_global(self, local_idx: int, qubit_offset: int) -> int:
+        """Convert a patch-local data index to a global state index."""
         return qubit_offset + local_idx
 
     def _build_rotation_permutation(self, direction: str) -> dict[int, int]:
@@ -85,6 +100,7 @@ class SurfaceCode():
         return perm
 
     def _decompose_permutation_to_cycles(self, perm: dict[int, int]) -> list[list[int]]:
+        """Decompose a local-index permutation into nontrivial cycles."""
         cycles: list[list[int]] = []
         visited: set[int] = set()
         for start in range(self.d**2):
@@ -129,7 +145,9 @@ class SurfaceCode():
             representatives.append(rep_q)
 
         if len(set(representatives)) != len(representatives):
-            raise ValueError("Representative qubits are duplicated. Check circuit-construction rule.")
+            raise ValueError(
+                "Representative qubits are duplicated. Check circuit-construction rule."
+            )
 
         return representatives
 
@@ -146,6 +164,7 @@ class SurfaceCode():
         qubit_offset: int,
         local_mapper: Callable[[int], int] | None = None,
     ) -> None:
+        """Add a local H gate and optional single-qubit depolarizing noise."""
         mapped_local = local_mapper(local_qubit) if local_mapper is not None else local_qubit
         qubit = self._local_to_global(mapped_local, qubit_offset)
         circuit.add_H_gate(qubit)
@@ -161,6 +180,7 @@ class SurfaceCode():
         qubit_offset: int,
         local_mapper: Callable[[int], int] | None = None,
     ) -> None:
+        """Add a local CNOT gate and optional two-qubit depolarizing noise."""
         mapped_control = local_mapper(control_local) if local_mapper is not None else control_local
         mapped_target = local_mapper(target_local) if local_mapper is not None else target_local
         control = self._local_to_global(mapped_control, qubit_offset)
@@ -176,6 +196,7 @@ class SurfaceCode():
         qubit_offset: int,
         local_mapper: Callable[[int], int] | None,
     ) -> None:
+        """Apply the representative-qubit H layer used in circuit preparation."""
         for rep in self._bp_representatives:
             self._add_h_with_noise(circuit, rep, p, qubit_offset, local_mapper)
 
@@ -187,6 +208,7 @@ class SurfaceCode():
         local_mapper: Callable[[int], int] | None,
         reverse_cnot: bool,
     ) -> None:
+        """Apply the vertical CNOT layer used in circuit preparation."""
         d = self.d
         mid_col = d // 2
         for col in range(d):
@@ -208,6 +230,7 @@ class SurfaceCode():
         local_mapper: Callable[[int], int] | None,
         reverse_cnot: bool,
     ) -> None:
+        """Apply the two center-column CNOT phases used in circuit preparation."""
         d = self.d
         mid_col = d // 2
         for phase in (0, 1):
@@ -227,6 +250,7 @@ class SurfaceCode():
         local_mapper: Callable[[int], int] | None,
         reverse_cnot: bool,
     ) -> None:
+        """Apply the outer fold-in CNOT layers used in circuit preparation."""
         d = self.d
         mid_col = d // 2
         for offset in range(2, mid_col + 1):
@@ -260,6 +284,7 @@ class SurfaceCode():
         local_mapper: Callable[[int], int] | None = None,
         reverse_cnot: bool = False,
     ) -> None:
+        """Apply the layered preparation circuit to the target state."""
         n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
         prep_circuit = QuantumCircuit(n_qubit)
 
@@ -276,7 +301,7 @@ class SurfaceCode():
         ancilla_idx: int,
         p: float = 0.0,
         qubit_offset: int = 0,
-        circuit_n_qubit: int | None = None
+        circuit_n_qubit: int | None = None,
     ) -> dict[tuple[int, ...], int]:
         """prepare the logical |0>  by syndrome measurement of B_p"""
         bp_positions = self._bp_positions
@@ -309,7 +334,7 @@ class SurfaceCode():
         state: QuantumState,
         p: float = 0.0,
         qubit_offset: int = 0,
-        circuit_n_qubit: int | None = None
+        circuit_n_qubit: int | None = None,
     ) -> dict[tuple[int, ...], int]:
         """prepare the logical |0> without using ancilla"""
         if self.d < 3 or self.d % 2 == 0:
@@ -330,7 +355,7 @@ class SurfaceCode():
         state: QuantumState,
         p: float = 0.0,
         qubit_offset: int = 0,
-        circuit_n_qubit: int | None = None
+        circuit_n_qubit: int | None = None,
     ) -> dict[tuple[int, ...], int]:
         """Prepare logical |+> without ancilla via |+>^n initialization + As-side circuit."""
         if self.d < 3 or self.d % 2 == 0:
@@ -400,42 +425,72 @@ class SurfaceCode():
         reg_offset: int,
         p: float = 0.0,
         qubit_offset: int = 0,
-        circuit_n_qubit: int | None = None
+        circuit_n_qubit: int | None = None,
     ) -> dict[tuple[int, ...], int]:
         """
         QuantumState を受け取り、物理的な測定を行ってシンドロームを返す
         X型(Bp)測定時は自動的に基底変換ゲートを適用する
         """
-        stabs = self._as_positions if stabs_type == 'As' else self._bp_positions
         results = {}
         n_qubit = self.total_n_qubit if circuit_n_qubit is None else circuit_n_qubit
+        cache_key = (stabs_type, ancilla_idx, reg_offset, p, qubit_offset, n_qubit)
+        if cache_key not in self._stabilizer_measurement_circuit_cache:
+            self._stabilizer_measurement_circuit_cache[cache_key] = (
+                self._build_stabilizer_measurement_circuits(
+                    stabs_type=stabs_type,
+                    ancilla_idx=ancilla_idx,
+                    reg_offset=reg_offset,
+                    p=p,
+                    qubit_offset=qubit_offset,
+                    n_qubit=n_qubit,
+                )
+            )
 
+        for qubits, register_idx, meas_circuit in self._stabilizer_measurement_circuit_cache[
+            cache_key
+        ]:
+            meas_circuit.update_quantum_state(state)
+            results[qubits] = state.get_classical_value(register_idx)
+            self._reset_ancilla_if_needed(state, register_idx, ancilla_idx)
+
+        return results
+
+    def _build_stabilizer_measurement_circuits(
+        self,
+        stabs_type: str,
+        ancilla_idx: int,
+        reg_offset: int,
+        p: float,
+        qubit_offset: int,
+        n_qubit: int,
+    ) -> list[tuple[tuple[int, ...], int, QuantumCircuit]]:
+        """Build reusable stabilizer-measurement circuits for one measurement configuration."""
+        stabs = self._as_positions if stabs_type == "As" else self._bp_positions
+        circuits = []
         for i, qubits in enumerate(stabs):
             meas_circuit = QuantumCircuit(n_qubit)
             register_idx = reg_offset + i
 
-            if stabs_type == 'Bp':
+            if stabs_type == "Bp":
                 meas_circuit.add_H_gate(ancilla_idx)
 
             for target_local in qubits:
                 target = self._local_to_global(target_local, qubit_offset)
-                if stabs_type == 'Bp':
+                if stabs_type == "Bp":
                     meas_circuit.add_CNOT_gate(ancilla_idx, target)
                 else:
                     meas_circuit.add_CNOT_gate(target, ancilla_idx)
                 if p > 0:
                     meas_circuit.add_gate(TwoQubitDepolarizingNoise(ancilla_idx, target, p))
 
-            if stabs_type == 'Bp':
+            if stabs_type == "Bp":
                 meas_circuit.add_H_gate(ancilla_idx)
 
             # 測定結果を古典レジスタに記録し、次の測定のため ancilla をリセット
             meas_circuit.add_gate(Measurement(ancilla_idx, register_idx))
-            meas_circuit.update_quantum_state(state)
-            results[tuple(qubits)] = state.get_classical_value(register_idx)
-            self._reset_ancilla_if_needed(state, register_idx, ancilla_idx)
+            circuits.append((tuple(qubits), register_idx, meas_circuit))
 
-        return results
+        return circuits
 
     def measure_logical_z(self, state: QuantumState, qubit_offset: int = 0) -> int:
         """get the parity of logical Z by sampling"""
@@ -463,14 +518,34 @@ class SurfaceCode():
     ) -> list[int]:
         """Measure all d² data qubits in Z or X (pre-H) basis; return outcomes indexed by local qubit."""
         n_qubit = state.get_qubit_count()
+        cache_key = (n_qubit, reg_offset, qubit_offset, x_basis)
+        if cache_key not in self._destructive_measurement_circuit_cache:
+            self._destructive_measurement_circuit_cache[cache_key] = (
+                self._build_all_data_destructive_measurement_circuit(
+                    n_qubit=n_qubit,
+                    reg_offset=reg_offset,
+                    qubit_offset=qubit_offset,
+                    x_basis=x_basis,
+                )
+            )
+        self._destructive_measurement_circuit_cache[cache_key].update_quantum_state(state)
+        return [state.get_classical_value(reg_offset + local_idx) for local_idx in range(self.d**2)]
+
+    def _build_all_data_destructive_measurement_circuit(
+        self,
+        n_qubit: int,
+        reg_offset: int,
+        qubit_offset: int,
+        x_basis: bool,
+    ) -> QuantumCircuit:
+        """Build a reusable all-data destructive measurement circuit."""
         circuit = QuantumCircuit(n_qubit)
         for local_idx in range(self.d**2):
             global_idx = self._local_to_global(local_idx, qubit_offset)
             if x_basis:
                 circuit.add_H_gate(global_idx)
             circuit.add_gate(Measurement(global_idx, reg_offset + local_idx))
-        circuit.update_quantum_state(state)
-        return [state.get_classical_value(reg_offset + local_idx) for local_idx in range(self.d**2)]
+        return circuit
 
     def measure_logical_z_destructive(
         self,
@@ -484,10 +559,24 @@ class SurfaceCode():
             raw_parity ^ self.decode_x_error(as_syndrome)
         Requires d² consecutive classical registers starting at reg_offset.
         """
-        outcomes = self._measure_all_data_destructive(state, reg_offset, qubit_offset, x_basis=False)
+        outcomes = self._measure_all_data_destructive(
+            state, reg_offset, qubit_offset, x_basis=False
+        )
         as_syndrome = {tuple(s): sum(outcomes[q] for q in s) % 2 for s in self._as_positions}
         raw_parity = sum(outcomes[q] for q in self._logical_z_path_local()) % 2
         return raw_parity, as_syndrome
+
+    def measure_logical_z_parity_destructive(
+        self,
+        state: QuantumState,
+        reg_offset: int = 0,
+        qubit_offset: int = 0,
+    ) -> int:
+        """Destructively measure only the raw logical-Z parity and skip syndrome post-processing."""
+        outcomes = self._measure_all_data_destructive(
+            state, reg_offset, qubit_offset, x_basis=False
+        )
+        return sum(outcomes[q] for q in self._logical_z_path_local()) % 2
 
     def measure_logical_x_destructive(
         self,
@@ -506,10 +595,18 @@ class SurfaceCode():
         raw_parity = sum(outcomes[q] for q in self._logical_x_path_local()) % 2
         return raw_parity, bp_syndrome
 
-    def _build_matching_graph(
+    def measure_logical_x_parity_destructive(
         self,
-        stabilizer_positions: list[list[int]],
-        logical_path: set[int]
+        state: QuantumState,
+        reg_offset: int = 0,
+        qubit_offset: int = 0,
+    ) -> int:
+        """Destructively measure only the raw logical-X parity and skip syndrome post-processing."""
+        outcomes = self._measure_all_data_destructive(state, reg_offset, qubit_offset, x_basis=True)
+        return sum(outcomes[q] for q in self._logical_x_path_local()) % 2
+
+    def _build_matching_graph(
+        self, stabilizer_positions: list[list[int]], logical_path: set[int]
     ) -> pymatching.Matching:
         """construct the MWPM graph for the designated stabilizer configuration and the logical path"""
         matching = pymatching.Matching()
@@ -529,9 +626,7 @@ class SurfaceCode():
                 boundary_nodes.add(boundary_node)
                 matching.add_edge(nodes[0], boundary_node, fault_ids=logical_fault_id)
             else:
-                raise ValueError(
-                    f"Unexpected detector degree for data qubit {q_id}: {len(nodes)}"
-                )
+                raise ValueError(f"Unexpected detector degree for data qubit {q_id}: {len(nodes)}")
 
         if boundary_nodes:
             matching.set_boundary_nodes(boundary_nodes)
@@ -559,68 +654,54 @@ class SurfaceCode():
         return int(prediction[0]) if len(prediction) > 0 else 0
 
 
-class MultiPatchSurfaceCode():
+class MultiPatchSurfaceCode:
     """Container for multiple surface-code patches and transversal inter-patch CNOT."""
 
-    def __init__(self, d: int, noise_model: QuantumGateBase, n_patches: int) -> None:
-        if n_patches < 2:
-            raise ValueError("n_patches must be at least 2.")
+    def __init__(self, d: int, noise_model: SingleQubitNoise, n_patches: int) -> None:
+        """Initialize a multi-patch state-space layout."""
+        if n_patches < 1:
+            raise ValueError("n_patches must be at least 1.")
 
         self.d = d
         self.noise_model = noise_model
         self.n_patches = n_patches
-        self.patches = [
+        self.patches: Sequence[SurfaceCode] = [
             SurfaceCode(d=d, noise_model=noise_model) for _ in range(n_patches)
         ]
         self.patch_n_qubit = self.patches[0].n_qubit()
         self.total_n_qubit = self.patch_n_qubit * n_patches
-        self._cnot_cache: dict[tuple[int, int], QuantumCircuit] = {}
+        self._cnot_cache: dict[tuple[int, int, float], QuantumCircuit] = {}
 
     def n_qubit(self) -> int:
+        """Return the total number of qubits across all patches."""
         return self.total_n_qubit
 
     def patch(self, patch_idx: int) -> SurfaceCode:
+        """Return the SurfaceCode instance for one patch."""
         self._validate_patch_index(patch_idx)
         return self.patches[patch_idx]
 
     def patch_offset(self, patch_idx: int) -> int:
+        """Return the global qubit offset for one patch."""
         self._validate_patch_index(patch_idx)
         return patch_idx * self.patch_n_qubit
 
     def ancilla_index(self, patch_idx: int) -> int:
+        """Return the reused ancilla index for one patch."""
         return self.patch_offset(patch_idx) + self.d**2
 
     def _validate_patch_index(self, patch_idx: int) -> None:
+        """Raise if patch_idx does not select an existing patch."""
         if patch_idx < 0 or patch_idx >= self.n_patches:
             raise IndexError(f"patch index out of range: {patch_idx}")
 
-    def _build_transversal_CNOT_circuit(self, control_patch: int, target_patch: int) -> QuantumCircuit:
-        circuit = QuantumCircuit(self.total_n_qubit)
-        control_offset = self.patch_offset(control_patch)
-        target_offset = self.patch_offset(target_patch)
-        for local_idx in range(self.d**2):
-            circuit.add_CNOT_gate(control_offset + local_idx, target_offset + local_idx)
-        return circuit
-
-    def apply_transversal_CNOT(
+    def _build_transversal_CNOT_circuit(
         self,
-        state: QuantumState,
         control_patch: int,
         target_patch: int,
-        p: float = 0.0
-    ) -> None:
-        self._validate_patch_index(control_patch)
-        self._validate_patch_index(target_patch)
-        if control_patch == target_patch:
-            raise ValueError("control_patch and target_patch must be different.")
-
-        if p == 0.0:
-            key = (control_patch, target_patch)
-            if key not in self._cnot_cache:
-                self._cnot_cache[key] = self._build_transversal_CNOT_circuit(control_patch, target_patch)
-            self._cnot_cache[key].update_quantum_state(state)
-            return
-
+        p: float = 0.0,
+    ) -> QuantumCircuit:
+        """Build a reusable transversal CNOT circuit between two patches."""
         circuit = QuantumCircuit(self.total_n_qubit)
         control_offset = self.patch_offset(control_patch)
         target_offset = self.patch_offset(target_patch)
@@ -628,5 +709,24 @@ class MultiPatchSurfaceCode():
             control_idx = control_offset + local_idx
             target_idx = target_offset + local_idx
             circuit.add_CNOT_gate(control_idx, target_idx)
-            circuit.add_gate(TwoQubitDepolarizingNoise(control_idx, target_idx, p))
-        circuit.update_quantum_state(state)
+            if p > 0:
+                circuit.add_gate(TwoQubitDepolarizingNoise(control_idx, target_idx, p))
+        return circuit
+
+    def apply_transversal_CNOT(
+        self, state: QuantumState, control_patch: int, target_patch: int, p: float = 0.0
+    ) -> None:
+        """Apply transversal CNOT between two patches with optional depolarizing noise."""
+        self._validate_patch_index(control_patch)
+        self._validate_patch_index(target_patch)
+        if control_patch == target_patch:
+            raise ValueError("control_patch and target_patch must be different.")
+
+        key = (control_patch, target_patch, p)
+        if key not in self._cnot_cache:
+            self._cnot_cache[key] = self._build_transversal_CNOT_circuit(
+                control_patch=control_patch,
+                target_patch=target_patch,
+                p=p,
+            )
+        self._cnot_cache[key].update_quantum_state(state)
