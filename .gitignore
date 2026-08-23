@@ -8,3 +8,4 @@ target/
 tmp/
 src/simulations/outputs/
 tex/
+.DS_Store
