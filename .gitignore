@@ -5,7 +5,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 target/
+.DS_Store
 tmp/
 src/simulations/outputs/
-tex/
-.DS_Store
+
+# Keep the entire local writing directory out of this repository.
+/tex/

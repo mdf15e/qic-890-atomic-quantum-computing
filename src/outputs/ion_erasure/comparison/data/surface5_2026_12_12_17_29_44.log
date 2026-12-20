@@ -1,0 +1,17 @@
+25_1_5 ground 0.003 bound 0.0 block 0.001
+25_1_5 ground 0.005 bound 0.0 block 0.002
+25_1_5 ground 0.0075 bound 0.0 block 0.007
+25_1_5 ground 0.01 bound 0.0 block 0.027
+25_1_5 ground 0.015 bound 0.0 block 0.057
+25_1_5 ground 0.02 bound 0.0 block 0.112
+25_1_5 ground 0.03 bound 0.0 block 0.264
+25_1_5 ground 0.04 bound 0.0 block 0.393
+25_1_5 metastable 0.003 bound 0.0 block 0.0
+25_1_5 metastable 0.005 bound 0.0 block 0.0
+25_1_5 metastable 0.0075 bound 0.0 block 0.0
+25_1_5 metastable 0.01 bound 0.0 block 0.0
+25_1_5 metastable 0.015 bound 0.001 block 0.0
+25_1_5 metastable 0.02 bound 0.0045 block 0.012
+25_1_5 metastable 0.03 bound 0.019 block 0.033
+25_1_5 metastable 0.04 bound 0.0655 block 0.104
+src/outputs/ion_erasure/surface/data/memory_2026_12_12_17_29_44_933138.csv

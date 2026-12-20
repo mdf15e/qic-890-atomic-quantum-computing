@@ -1,0 +1,17 @@
+144_12_12 ground 0.003 bound 0.0 block 0.0
+144_12_12 ground 0.005 bound 0.0 block 0.0
+144_12_12 ground 0.0075 bound 0.0 block 0.003
+144_12_12 ground 0.01 bound 0.0 block 0.04
+144_12_12 ground 0.015 bound 0.0 block 0.449
+144_12_12 ground 0.02 bound 0.0 block 0.934
+144_12_12 ground 0.03 bound 0.0 block 1.0
+144_12_12 ground 0.04 bound 0.0 block 1.0
+144_12_12 metastable 0.003 bound 0.0 block 0.0
+144_12_12 metastable 0.005 bound 0.0 block 0.0
+144_12_12 metastable 0.0075 bound 0.0 block 0.0
+144_12_12 metastable 0.01 bound 0.0 block 0.0
+144_12_12 metastable 0.015 bound 0.0 block 0.001
+144_12_12 metastable 0.02 bound 0.0 block 0.003
+144_12_12 metastable 0.03 bound 0.0 block 0.191
+144_12_12 metastable 0.04 bound 0.0093203125 block 0.886
+src/outputs/ion_erasure/bb/data/memory_2026_12_12_17_29_44_933051.csv

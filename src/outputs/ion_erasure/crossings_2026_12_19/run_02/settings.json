@@ -1,0 +1,640 @@
+[
+  {
+    "code": "mitten",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "150_30_10"
+    ],
+    "gate_rate": [
+      0.023
+    ],
+    "rounds": 12,
+    "shots": 1000,
+    "seed": 768210000,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.017
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210001,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.017
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210002,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.018
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210003,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.018
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210004,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.016
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210005,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.016
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210006,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.019
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210007,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.019
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210008,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.015
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210009,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.015
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210010,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.02
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210011,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "ground"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.02
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210012,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.035
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210013,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.035
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210014,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.036
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210015,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.036
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210016,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.034
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210017,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.034
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210018,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.037
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210019,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.037
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210020,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.033
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210021,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.033
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210022,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.038
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210023,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.038
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210024,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.032
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210025,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.032
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210026,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "144_12_12"
+    ],
+    "gate_rate": [
+      0.039
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210027,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  },
+  {
+    "code": "bb",
+    "encoding": [
+      "metastable"
+    ],
+    "instance": [
+      "72_12_6"
+    ],
+    "gate_rate": [
+      0.039
+    ],
+    "rounds": 12,
+    "shots": 2000,
+    "seed": 768210028,
+    "flag_prior": [
+      0.499
+    ],
+    "iterations": 20,
+    "osd_order": 0,
+    "distance": null,
+    "analysis": "memory"
+  }
+]

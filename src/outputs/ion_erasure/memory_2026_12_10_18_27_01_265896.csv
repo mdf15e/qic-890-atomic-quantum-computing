@@ -1,0 +1,2 @@
+encoding,gate_rate,distance,shots,failures,seed,detuning_ratio,ion_bit,ion_phase,ion_leakage,ion_erasure,gate_flag
+ground,0.018064,5,20000,719,2044336394979971332,0.01816296192501467,0.003774307714979915,0.0,0.005298853411433012,0.0,0.0

@@ -1,0 +1,17 @@
+200_40_12 ground 0.003 bound 0.0 block 0.086
+200_40_12 ground 0.005 bound 0.0 block 0.367
+200_40_12 ground 0.0075 bound 0.0 block 0.784
+200_40_12 ground 0.01 bound 0.0 block 0.98
+200_40_12 ground 0.015 bound 0.0 block 1.0
+200_40_12 ground 0.02 bound 0.0 block 1.0
+200_40_12 ground 0.03 bound 0.0 block 1.0
+200_40_12 ground 0.04 bound 0.0 block 1.0
+200_40_12 metastable 0.003 bound 0.0 block 0.0
+200_40_12 metastable 0.005 bound 0.0 block 0.001
+200_40_12 metastable 0.0075 bound 0.0 block 0.002
+200_40_12 metastable 0.01 bound 0.0 block 0.018
+200_40_12 metastable 0.015 bound 0.0 block 0.128
+200_40_12 metastable 0.02 bound 0.0 block 0.637
+200_40_12 metastable 0.03 bound 0.04380718970298767 block 1.0
+200_40_12 metastable 0.04 bound 0.9999998759253722 block 1.0
+src/outputs/ion_erasure/mitten/data/memory_2026_12_12_17_29_44_933162.csv

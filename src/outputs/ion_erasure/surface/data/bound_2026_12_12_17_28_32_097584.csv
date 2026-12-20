@@ -1,0 +1,2 @@
+code,instance,distance,logical_bits,data_ions,ions,rounds,gates,encoding,gate_rate,seed,shots,detuning_ratio,ion_bit,ion_phase,ion_leakage,ion_erasure,gate_flag,decoder,bound,bound_se,rank_histogram
+surface,9_1_3,3,1,9,17,3,72,metastable,0.070936,9365039578520381119,150000,0.008752045371961132,0.0001722970079752834,1.4214503157960881e-05,0.0015855262951051223,0.03434830165516514,0.06751679748373607,none,0.10137666666666667,0.0005190463961153519,119587 30413

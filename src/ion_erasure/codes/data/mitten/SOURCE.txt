@@ -1,0 +1,3 @@
+Unmodified code matrices and schedules from https://github.com/a7b/yarn/tree/1b58edd24e19b6b5da6814fd3a74ebb376b6e90f/processor_codes/mitten
+The upstream [[n,k,d]] directories are named n_k_d here. See LICENSE.
+The ion circuits use X-check CNOTs followed by Z-check CNOTs, preserving each published list of CZ incidences in order. This is an adaptation to a different native noise model.

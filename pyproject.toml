@@ -5,8 +5,13 @@ description = "Simulations for PHYS 768 / QIC 890 atomic quantum computing."
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "ldpc>=2.4.1",
     "matplotlib==3.10.7",
     "numpy==1.26.4",
+    "pymatching>=2.4.0",
+    "qulacs>=0.6.14",
+    "scipy>=1.17.1",
+    "stim>=1.16.0",
 ]
 
 [dependency-groups]
@@ -17,7 +22,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+addopts = "--import-mode=importlib"
+pythonpath = [".", "src"]
 testpaths = ["tests"]
 
 [tool.uv]
